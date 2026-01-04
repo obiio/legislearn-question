@@ -1,0 +1,658 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LegisLearn - Simple Question Upload</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #f5f7fa;
+            margin: 0;
+            padding: 20px;
+        }
+        
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 10px;
+            padding: 30px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        
+        h1 {
+            color: #5A2A27;
+            text-align: center;
+            margin-bottom: 30px;
+        }
+        
+        .config-box {
+            background: #f8f9fa;
+            padding: 20px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            border: 1px solid #dee2e6;
+        }
+        
+        .form-group {
+            margin-bottom: 20px;
+        }
+        
+        label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: bold;
+            color: #333;
+        }
+        
+        select, input, textarea {
+            width: 100%;
+            padding: 12px;
+            border: 2px solid #ddd;
+            border-radius: 6px;
+            font-size: 16px;
+            box-sizing: border-box;
+        }
+        
+        textarea {
+            min-height: 100px;
+            resize: vertical;
+        }
+        
+        .mcq-options, .essay-answer {
+            background: #f8f9fa;
+            padding: 20px;
+            border-radius: 8px;
+            margin: 20px 0;
+        }
+        
+        .option-row {
+            display: flex;
+            align-items: center;
+            margin-bottom: 15px;
+            gap: 10px;
+        }
+        
+        .option-label {
+            font-weight: bold;
+            min-width: 30px;
+        }
+        
+        .option-input {
+            flex: 1;
+        }
+        
+        .radio-group {
+            margin: 20px 0;
+        }
+        
+        .radio-item {
+            margin: 10px 0;
+            display: flex;
+            align-items: center;
+        }
+        
+        .radio-item input {
+            width: auto;
+            margin-right: 10px;
+        }
+        
+        .buttons {
+            display: flex;
+            gap: 10px;
+            margin-top: 30px;
+        }
+        
+        button {
+            padding: 12px 24px;
+            border: none;
+            border-radius: 6px;
+            font-size: 16px;
+            cursor: pointer;
+            flex: 1;
+        }
+        
+        .btn-primary {
+            background: #5A2A27;
+            color: white;
+        }
+        
+        .btn-secondary {
+            background: #6c757d;
+            color: white;
+        }
+        
+        .btn-success {
+            background: #28a745;
+            color: white;
+        }
+        
+        button:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+        
+        .status {
+            padding: 15px;
+            border-radius: 6px;
+            margin: 20px 0;
+            display: none;
+        }
+        
+        .status.success {
+            background: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+            display: block;
+        }
+        
+        .status.error {
+            background: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+            display: block;
+        }
+        
+        .loading {
+            text-align: center;
+            padding: 20px;
+            color: #666;
+        }
+        
+        .hidden {
+            display: none;
+        }
+        
+        .type-tabs {
+            display: flex;
+            border-bottom: 2px solid #ddd;
+            margin-bottom: 20px;
+        }
+        
+        .type-tab {
+            flex: 1;
+            padding: 12px;
+            text-align: center;
+            cursor: pointer;
+            border: none;
+            background: none;
+            font-weight: bold;
+            color: #666;
+            border-bottom: 3px solid transparent;
+        }
+        
+        .type-tab.active {
+            color: #5A2A27;
+            border-bottom: 3px solid #5A2A27;
+            background: #f9f2f2;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>LegisLearn - Add Questions</h1>
+        
+        <!-- Connection Setup -->
+        <div id="configSection" class="config-box">
+            <h3>Connect to Database</h3>
+            <div class="form-group">
+                <label for="supabaseUrl">Supabase URL</label>
+                <input type="url" id="supabaseUrl" placeholder="https://your-project.supabase.co">
+            </div>
+            <div class="form-group">
+                <label for="supabaseKey">Supabase Key</label>
+                <input type="text" id="supabaseKey" placeholder="eyJhbGciOiJIUzI1NiIsInR5c...">
+            </div>
+            <div class="buttons">
+                <button id="testBtn" class="btn-primary">Test Connection</button>
+                <button id="saveBtn" class="btn-success" disabled>Save & Start</button>
+            </div>
+            <div id="configStatus" class="status"></div>
+        </div>
+        
+        <!-- Loading -->
+        <div id="loading" class="loading hidden">
+            <p>Loading courses...</p>
+        </div>
+        
+        <!-- Main Form (Hidden initially) -->
+        <div id="mainForm" class="hidden">
+            <!-- Type Tabs -->
+            <div class="type-tabs">
+                <button type="button" class="type-tab active" data-type="mcq">MCQ Questions</button>
+                <button type="button" class="type-tab" data-type="essay">Essay Questions</button>
+            </div>
+            
+            <!-- Course Selection -->
+            <div class="form-group">
+                <label for="courseSelect">Select Course</label>
+                <select id="courseSelect">
+                    <option value="">-- Select Course --</option>
+                </select>
+            </div>
+            
+            <!-- Week Selection -->
+            <div class="form-group">
+                <label for="weekSelect">Select Week (1-15)</label>
+                <select id="weekSelect">
+                    <option value="">-- Select Week --</option>
+                </select>
+            </div>
+            
+            <!-- Question Text -->
+            <div class="form-group">
+                <label for="questionText">Question Text</label>
+                <textarea id="questionText" placeholder="Enter the question here..."></textarea>
+            </div>
+            
+            <!-- MCQ Options -->
+            <div id="mcqOptions" class="mcq-options">
+                <h4>Multiple Choice Options</h4>
+                <div class="option-row">
+                    <div class="option-label">A)</div>
+                    <input type="text" id="optionA" class="option-input" placeholder="Option A">
+                </div>
+                <div class="option-row">
+                    <div class="option-label">B)</div>
+                    <input type="text" id="optionB" class="option-input" placeholder="Option B">
+                </div>
+                <div class="option-row">
+                    <div class="option-label">C)</div>
+                    <input type="text" id="optionC" class="option-input" placeholder="Option C">
+                </div>
+                <div class="option-row">
+                    <div class="option-label">D)</div>
+                    <input type="text" id="optionD" class="option-input" placeholder="Option D">
+                </div>
+                
+                <div class="form-group">
+                    <label for="correctAnswer">Correct Answer</label>
+                    <select id="correctAnswer">
+                        <option value="">-- Select Correct Answer --</option>
+                        <option value="A">Option A</option>
+                        <option value="B">Option B</option>
+                        <option value="C">Option C</option>
+                        <option value="D">Option D</option>
+                    </select>
+                </div>
+            </div>
+            
+            <!-- Essay Answer -->
+            <div id="essayAnswer" class="essay-answer hidden">
+                <h4>Essay Answer</h4>
+                <div class="form-group">
+                    <label for="essayAnswerText">Model Answer</label>
+                    <textarea id="essayAnswerText" placeholder="Enter the model answer for this essay question..."></textarea>
+                </div>
+            </div>
+            
+            <!-- Submit Button -->
+            <div class="buttons">
+                <button id="submitBtn" class="btn-primary" disabled>Add Question</button>
+                <button id="resetBtn" class="btn-secondary">Clear Form</button>
+            </div>
+            
+            <!-- Status Message -->
+            <div id="status" class="status"></div>
+        </div>
+    </div>
+
+    <script>
+        // Global variables
+        let supabaseClient = null;
+        let isConnected = false;
+        let currentType = 'mcq'; // 'mcq' or 'essay'
+        
+        // Initialize when page loads
+        document.addEventListener('DOMContentLoaded', function() {
+            console.log('Page loaded');
+            
+            // Load saved credentials
+            loadSavedCredentials();
+            
+            // Setup event listeners
+            setupEventListeners();
+            
+            // Initialize tabs
+            initTabs();
+        });
+        
+        // Initialize type tabs
+        function initTabs() {
+            const tabs = document.querySelectorAll('.type-tab');
+            tabs.forEach(tab => {
+                tab.addEventListener('click', function() {
+                    // Update active tab
+                    tabs.forEach(t => t.classList.remove('active'));
+                    this.classList.add('active');
+                    
+                    // Update type
+                    currentType = this.dataset.type;
+                    
+                    // Show/hide appropriate sections
+                    if (currentType === 'mcq') {
+                        document.getElementById('mcqOptions').classList.remove('hidden');
+                        document.getElementById('essayAnswer').classList.add('hidden');
+                    } else {
+                        document.getElementById('mcqOptions').classList.add('hidden');
+                        document.getElementById('essayAnswer').classList.remove('hidden');
+                    }
+                    
+                    // Update form validation
+                    checkFormReady();
+                });
+            });
+        }
+        
+        // Load saved credentials from localStorage
+        function loadSavedCredentials() {
+            const savedUrl = localStorage.getItem('legislearn_url');
+            const savedKey = localStorage.getItem('legislearn_key');
+            
+            if (savedUrl && savedKey) {
+                document.getElementById('supabaseUrl').value = savedUrl;
+                document.getElementById('supabaseKey').value = savedKey;
+            }
+        }
+        
+        // Setup all event listeners
+        function setupEventListeners() {
+            // Connection buttons
+            document.getElementById('testBtn').addEventListener('click', testConnection);
+            document.getElementById('saveBtn').addEventListener('click', saveAndConnect);
+            
+            // Course and week selection
+            document.getElementById('courseSelect').addEventListener('change', checkFormReady);
+            document.getElementById('weekSelect').addEventListener('change', checkFormReady);
+            
+            // Form inputs for validation
+            document.getElementById('questionText').addEventListener('input', checkFormReady);
+            document.getElementById('optionA').addEventListener('input', checkFormReady);
+            document.getElementById('optionB').addEventListener('input', checkFormReady);
+            document.getElementById('optionC').addEventListener('input', checkFormReady);
+            document.getElementById('optionD').addEventListener('input', checkFormReady);
+            document.getElementById('correctAnswer').addEventListener('change', checkFormReady);
+            document.getElementById('essayAnswerText').addEventListener('input', checkFormReady);
+            
+            // Form submission
+            document.getElementById('submitBtn').addEventListener('click', submitQuestion);
+            
+            // Reset button
+            document.getElementById('resetBtn').addEventListener('click', resetForm);
+        }
+        
+        // Test database connection
+        async function testConnection() {
+            const url = document.getElementById('supabaseUrl').value.trim();
+            const key = document.getElementById('supabaseKey').value.trim();
+            
+            if (!url || !key) {
+                showConfigStatus('Please enter both URL and Key', 'error');
+                return;
+            }
+            
+            showConfigStatus('Testing connection...');
+            
+            try {
+                // Create temporary Supabase client
+                const tempSupabase = supabase.createClient(url, key);
+                
+                // Test connection by fetching courses
+                const { data, error } = await tempSupabase
+                    .from('courses')
+                    .select('id')
+                    .limit(1);
+                
+                if (error) throw error;
+                
+                showConfigStatus('✓ Connection successful!', 'success');
+                document.getElementById('saveBtn').disabled = false;
+                
+            } catch (error) {
+                console.error('Connection test failed:', error);
+                showConfigStatus('✗ Connection failed: ' + error.message, 'error');
+                document.getElementById('saveBtn').disabled = true;
+            }
+        }
+        
+        // Save credentials and connect
+        async function saveAndConnect() {
+            const url = document.getElementById('supabaseUrl').value.trim();
+            const key = document.getElementById('supabaseKey').value.trim();
+            
+            if (!url || !key) {
+                showConfigStatus('Please enter both URL and Key', 'error');
+                return;
+            }
+            
+            // Save to localStorage
+            localStorage.setItem('legislearn_url', url);
+            localStorage.setItem('legislearn_key', key);
+            
+            // Initialize Supabase client
+            supabaseClient = supabase.createClient(url, key);
+            
+            // Hide config section, show loading
+            document.getElementById('configSection').classList.add('hidden');
+            document.getElementById('loading').classList.remove('hidden');
+            
+            try {
+                // Load courses
+                await loadCourses();
+                
+                // Initialize weeks
+                initializeWeeks();
+                
+                // Hide loading, show form
+                document.getElementById('loading').classList.add('hidden');
+                document.getElementById('mainForm').classList.remove('hidden');
+                
+                isConnected = true;
+                console.log('Connected successfully');
+                
+            } catch (error) {
+                console.error('Failed to connect:', error);
+                showStatus('Failed to connect: ' + error.message, 'error');
+                
+                // Show config section again
+                document.getElementById('configSection').classList.remove('hidden');
+                document.getElementById('loading').classList.add('hidden');
+            }
+        }
+        
+        // Load courses from database
+        async function loadCourses() {
+            try {
+                const { data: courses, error } = await supabaseClient
+                    .from('courses')
+                    .select('id, title')
+                    .order('title');
+                
+                if (error) throw error;
+                
+                const courseSelect = document.getElementById('courseSelect');
+                courseSelect.innerHTML = '<option value="">-- Select Course --</option>';
+                
+                if (courses && courses.length > 0) {
+                    courses.forEach(course => {
+                        const option = document.createElement('option');
+                        option.value = course.id;
+                        option.textContent = course.title;
+                        courseSelect.appendChild(option);
+                    });
+                } else {
+                    courseSelect.innerHTML += '<option value="" disabled>No courses found</option>';
+                }
+                
+            } catch (error) {
+                console.error('Error loading courses:', error);
+                throw error;
+            }
+        }
+        
+        // Initialize weeks dropdown
+        function initializeWeeks() {
+            const weekSelect = document.getElementById('weekSelect');
+            weekSelect.innerHTML = '<option value="">-- Select Week --</option>';
+            
+            for (let i = 1; i <= 15; i++) {
+                const option = document.createElement('option');
+                option.value = i;
+                option.textContent = `Week ${i}`;
+                weekSelect.appendChild(option);
+            }
+        }
+        
+        // Check if form is ready for submission
+        function checkFormReady() {
+            const courseSelect = document.getElementById('courseSelect');
+            const weekSelect = document.getElementById('weekSelect');
+            const questionText = document.getElementById('questionText');
+            const submitBtn = document.getElementById('submitBtn');
+            
+            // Basic validation for all questions
+            let isValid = courseSelect.value && weekSelect.value && questionText.value.trim();
+            
+            // Additional validation based on type
+            if (isValid) {
+                if (currentType === 'mcq') {
+                    const optionA = document.getElementById('optionA').value.trim();
+                    const optionB = document.getElementById('optionB').value.trim();
+                    const optionC = document.getElementById('optionC').value.trim();
+                    const optionD = document.getElementById('optionD').value.trim();
+                    const correctAnswer = document.getElementById('correctAnswer').value;
+                    
+                    isValid = optionA && optionB && optionC && optionD && correctAnswer;
+                } else { // essay
+                    const essayAnswer = document.getElementById('essayAnswerText').value.trim();
+                    isValid = essayAnswer.length > 0;
+                }
+            }
+            
+            // Enable/disable submit button
+            submitBtn.disabled = !isValid;
+        }
+        
+        // Submit question to database
+        async function submitQuestion() {
+            if (!isConnected || !supabaseClient) {
+                showStatus('Not connected to database', 'error');
+                return;
+            }
+            
+            const courseId = document.getElementById('courseSelect').value;
+            const week = document.getElementById('weekSelect').value;
+            const questionText = document.getElementById('questionText').value.trim();
+            
+            // Basic validation
+            if (!courseId || !week || !questionText) {
+                showStatus('Please fill in all required fields', 'error');
+                return;
+            }
+            
+            // Prepare question data
+            const questionData = {
+                course_id: courseId,
+                week: parseInt(week),
+                question: questionText,
+                created_at: new Date().toISOString(),
+                is_premium: false,
+                file_url: ''  // Empty since we're not uploading PDFs here
+            };
+            
+            // Add type-specific data
+            if (currentType === 'mcq') {
+                questionData.option_a = document.getElementById('optionA').value.trim();
+                questionData.option_b = document.getElementById('optionB').value.trim();
+                questionData.option_c = document.getElementById('optionC').value.trim();
+                questionData.option_d = document.getElementById('optionD').value.trim();
+                questionData.correct_answer = document.getElementById('correctAnswer').value;
+            } else { // essay
+                questionData.answer = document.getElementById('essayAnswerText').value.trim();
+            }
+            
+            try {
+                // Disable submit button
+                document.getElementById('submitBtn').disabled = true;
+                document.getElementById('submitBtn').textContent = 'Adding...';
+                
+                // Determine table name
+                const tableName = currentType === 'mcq' ? 'mcqs' : 'essays';
+                
+                // Insert into database
+                const { data, error } = await supabaseClient
+                    .from(tableName)
+                    .insert([questionData]);
+                
+                if (error) throw error;
+                
+                // Success
+                const courseName = document.getElementById('courseSelect').options[document.getElementById('courseSelect').selectedIndex].text;
+                const typeName = currentType === 'mcq' ? 'MCQ' : 'Essay';
+                showStatus(`✓ ${typeName} question added to ${courseName} - Week ${week}!`, 'success');
+                
+                // Reset form
+                resetForm();
+                
+            } catch (error) {
+                console.error('Error adding question:', error);
+                showStatus('Error: ' + error.message, 'error');
+            } finally {
+                // Re-enable submit button
+                document.getElementById('submitBtn').disabled = false;
+                document.getElementById('submitBtn').textContent = 'Add Question';
+            }
+        }
+        
+        // Reset form
+        function resetForm() {
+            document.getElementById('questionText').value = '';
+            document.getElementById('optionA').value = '';
+            document.getElementById('optionB').value = '';
+            document.getElementById('optionC').value = '';
+            document.getElementById('optionD').value = '';
+            document.getElementById('correctAnswer').value = '';
+            document.getElementById('essayAnswerText').value = '';
+            
+            checkFormReady();
+        }
+        
+        // Show configuration status
+        function showConfigStatus(message, type = 'info') {
+            const statusElement = document.getElementById('configStatus');
+            statusElement.textContent = message;
+            statusElement.className = 'status';
+            
+            if (type === 'error') {
+                statusElement.classList.add('error');
+            } else if (type === 'success') {
+                statusElement.classList.add('success');
+            }
+        }
+        
+        // Show form status
+        function showStatus(message, type = 'info') {
+            const statusElement = document.getElementById('status');
+            statusElement.textContent = message;
+            statusElement.className = 'status';
+            
+            if (type === 'error') {
+                statusElement.classList.add('error');
+            } else if (type === 'success') {
+                statusElement.classList.add('success');
+            }
+            
+            // Auto-hide success messages
+            if (type === 'success') {
+                setTimeout(() => {
+                    statusElement.classList.remove('success');
+                    statusElement.textContent = '';
+                }, 5000);
+            }
+        }
+    </script>
+</body>
+</html>
