@@ -242,10 +242,10 @@
                 </select>
             </div>
             
-            <!-- Question Text -->
+            <!-- Question Title (Now the main question) -->
             <div class="form-group">
-                <label for="questionText">Question Text</label>
-                <textarea id="questionText" placeholder="Enter the question here..."></textarea>
+                <label for="questionTitle">Question / Essay Content</label>
+                <textarea id="questionTitle" placeholder="Enter your question or essay content here..."></textarea>
             </div>
             
             <!-- MCQ Options -->
@@ -282,11 +282,10 @@
             
             <!-- Essay Answer -->
             <div id="essayAnswer" class="essay-answer hidden">
-                <h4>Essay Answer</h4>
-                <div class="form-group">
-                    <label for="essayAnswerText">Model Answer</label>
-                    <textarea id="essayAnswerText" placeholder="Enter the model answer for this essay question..."></textarea>
-                </div>
+                <h4>Essay Details</h4>
+                <p style="font-size: 14px; color: #666; margin-top: -10px; margin-bottom: 10px;">
+                    Your essay content should be entered in the "Question / Essay Content" field above.
+                </p>
             </div>
             
             <!-- Submit Button -->
@@ -369,13 +368,12 @@
             document.getElementById('weekSelect').addEventListener('change', checkFormReady);
             
             // Form inputs for validation
-            document.getElementById('questionText').addEventListener('input', checkFormReady);
+            document.getElementById('questionTitle').addEventListener('input', checkFormReady);
             document.getElementById('optionA').addEventListener('input', checkFormReady);
             document.getElementById('optionB').addEventListener('input', checkFormReady);
             document.getElementById('optionC').addEventListener('input', checkFormReady);
             document.getElementById('optionD').addEventListener('input', checkFormReady);
             document.getElementById('correctAnswer').addEventListener('change', checkFormReady);
-            document.getElementById('essayAnswerText').addEventListener('input', checkFormReady);
             
             // Form submission
             document.getElementById('submitBtn').addEventListener('click', submitQuestion);
@@ -510,26 +508,21 @@
         function checkFormReady() {
             const courseSelect = document.getElementById('courseSelect');
             const weekSelect = document.getElementById('weekSelect');
-            const questionText = document.getElementById('questionText');
+            const questionTitle = document.getElementById('questionTitle');
             const submitBtn = document.getElementById('submitBtn');
             
             // Basic validation for all questions
-            let isValid = courseSelect.value && weekSelect.value && questionText.value.trim();
+            let isValid = courseSelect.value && weekSelect.value && questionTitle.value.trim();
             
             // Additional validation based on type
-            if (isValid) {
-                if (currentType === 'mcq') {
-                    const optionA = document.getElementById('optionA').value.trim();
-                    const optionB = document.getElementById('optionB').value.trim();
-                    const optionC = document.getElementById('optionC').value.trim();
-                    const optionD = document.getElementById('optionD').value.trim();
-                    const correctAnswer = document.getElementById('correctAnswer').value;
-                    
-                    isValid = optionA && optionB && optionC && optionD && correctAnswer;
-                } else { // essay
-                    const essayAnswer = document.getElementById('essayAnswerText').value.trim();
-                    isValid = essayAnswer.length > 0;
-                }
+            if (isValid && currentType === 'mcq') {
+                const optionA = document.getElementById('optionA').value.trim();
+                const optionB = document.getElementById('optionB').value.trim();
+                const optionC = document.getElementById('optionC').value.trim();
+                const optionD = document.getElementById('optionD').value.trim();
+                const correctAnswer = document.getElementById('correctAnswer').value;
+                
+                isValid = optionA && optionB && optionC && optionD && correctAnswer;
             }
             
             // Enable/disable submit button
@@ -545,47 +538,49 @@
             
             const courseId = document.getElementById('courseSelect').value;
             const week = document.getElementById('weekSelect').value;
-            const questionText = document.getElementById('questionText').value.trim();
+            const questionTitle = document.getElementById('questionTitle').value.trim();
             
             // Basic validation
-            if (!courseId || !week || !questionText) {
+            if (!courseId || !week || !questionTitle) {
                 showStatus('Please fill in all required fields', 'error');
                 return;
             }
             
-            // Prepare question data
-            const questionData = {
+            // Prepare data for MATERIALS table
+            const materialData = {
                 course_id: courseId,
                 week: parseInt(week),
-                question: questionText,
-                created_at: new Date().toISOString(),
+                title: questionTitle,
+                author: 'Admin', // Default author since field is removed
                 is_premium: false,
-                file_url: ''  // Empty since we're not uploading PDFs here
+                created_at: new Date().toISOString(),
+                file_url: generatePDFUrl(questionTitle, currentType),
+                material_type: currentType, // 'mcq' or 'essay'
+                pages: 1, // Default pages
+                answer: questionTitle // Store question content as answer
             };
             
-            // Add type-specific data
+            // Add type-specific data for MCQs only
             if (currentType === 'mcq') {
-                questionData.option_a = document.getElementById('optionA').value.trim();
-                questionData.option_b = document.getElementById('optionB').value.trim();
-                questionData.option_c = document.getElementById('optionC').value.trim();
-                questionData.option_d = document.getElementById('optionD').value.trim();
-                questionData.correct_answer = document.getElementById('correctAnswer').value;
-            } else { // essay
-                questionData.answer = document.getElementById('essayAnswerText').value.trim();
+                materialData.option_a = document.getElementById('optionA').value.trim();
+                materialData.option_b = document.getElementById('optionB').value.trim();
+                materialData.option_c = document.getElementById('optionC').value.trim();
+                materialData.option_d = document.getElementById('optionD').value.trim();
+                materialData.correct_answer = document.getElementById('correctAnswer').value;
             }
             
             try {
                 // Disable submit button
-                document.getElementById('submitBtn').disabled = true;
-                document.getElementById('submitBtn').textContent = 'Adding...';
+                const submitBtn = document.getElementById('submitBtn');
+                submitBtn.disabled = true;
+                submitBtn.textContent = 'Adding...';
                 
-                // Determine table name
-                const tableName = currentType === 'mcq' ? 'mcqs' : 'essays';
+                console.log('Inserting data:', materialData);
                 
-                // Insert into database
+                // Insert into MATERIALS table
                 const { data, error } = await supabaseClient
-                    .from(tableName)
-                    .insert([questionData]);
+                    .from('materials')
+                    .insert([materialData]);
                 
                 if (error) throw error;
                 
@@ -602,20 +597,43 @@
                 showStatus('Error: ' + error.message, 'error');
             } finally {
                 // Re-enable submit button
-                document.getElementById('submitBtn').disabled = false;
-                document.getElementById('submitBtn').textContent = 'Add Question';
+                const submitBtn = document.getElementById('submitBtn');
+                submitBtn.disabled = false;
+                submitBtn.textContent = 'Add Question';
             }
+        }
+        
+        // Generate PDF URL
+        function generatePDFUrl(title, type) {
+            const courseElement = document.getElementById('courseSelect');
+            if (!courseElement.value) return 'https://example.com/default.pdf';
+            
+            const courseName = courseElement.options[courseElement.selectedIndex].text;
+            const week = document.getElementById('weekSelect').value;
+            const timestamp = Date.now();
+            
+            // Clean up course name for URL
+            const cleanCourseName = courseName.toLowerCase()
+                .replace(/\s+/g, '-')
+                .replace(/[^a-z0-9-]/g, '');
+            
+            // Clean up title for URL
+            const cleanTitle = title.toLowerCase()
+                .substring(0, 30)
+                .replace(/\s+/g, '-')
+                .replace(/[^a-z0-9-]/g, '');
+            
+            return `https://example.com/materials/${type}/${cleanCourseName}-week${week}-${cleanTitle}-${timestamp}.pdf`;
         }
         
         // Reset form
         function resetForm() {
-            document.getElementById('questionText').value = '';
+            document.getElementById('questionTitle').value = '';
             document.getElementById('optionA').value = '';
             document.getElementById('optionB').value = '';
             document.getElementById('optionC').value = '';
             document.getElementById('optionD').value = '';
             document.getElementById('correctAnswer').value = '';
-            document.getElementById('essayAnswerText').value = '';
             
             checkFormReady();
         }
